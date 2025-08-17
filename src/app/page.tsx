@@ -1,103 +1,148 @@
+"use client";
+
 import Image from "next/image";
+import { useEffect, useState } from "react";
 
-export default function Home() {
+// Riot API Key (실습용)
+const API_KEY = process.env.NEXT_PUBLIC_API_KEY; 
+const REGION = "kr";
+
+// 내 계정 + 친구들 Riot ID (gameName + tagLine)
+const SUMMONERS = [
+  { gameName: "LoLStats", tagLine: "KR1" },
+  { gameName: "로마 이모부", tagLine: "KR1" },
+  { gameName: "Kuzei", tagLine: "7675" },
+  { gameName: "Goddes of sphere", tagLine: "KR1" },
+  { gameName: "Mango flavor", tagLine: "KR1" },
+];
+
+// 티어 순서 점수화
+const tierOrder: Record<string, number> = {
+  CHALLENGER: 9,
+  GRANDMASTER: 8,
+  MASTER: 7,
+  DIAMOND: 6,
+  PLATINUM: 5,
+  GOLD: 4,
+  SILVER: 3,
+  BRONZE: 2,
+  IRON: 1,
+};
+
+export default function TierRanking() {
+
+  
+  const [ranking, setRanking] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchTiers = async () => {
+      try {
+        const results = await Promise.all(
+          SUMMONERS.map(async ({ gameName, tagLine }) => {
+            // 1. Riot ID로 계정 정보 가져오기
+            const accountRes = await fetch(
+              `https://asia.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(
+                gameName
+              )}/${encodeURIComponent(tagLine)}?api_key=${API_KEY}`
+            );
+
+            if (!accountRes.ok) {
+              return {
+                name: `${gameName}#${tagLine}`,
+                tier: "UNRANKED",
+                rank: "",
+                lp: 0,
+                score: 0,
+              };
+            }
+
+            const account = await accountRes.json();
+            const summonerId = account.puuid; // TFT용 PUUID
+
+            // 2. TFT 솔로 랭크 가져오기
+            const leagueRes = await fetch(
+              `https://${REGION}.api.riotgames.com/tft/league/v1/by-puuid/${summonerId}?api_key=${API_KEY}`
+            );
+
+            console.log('하이',leagueRes)
+            console.log('뜨냐')
+            const leagues = await leagueRes.json();
+
+            console.log('ㅁㄴㅇㄹ',leagues);
+
+            if (!leagues || !Array.isArray(leagues) || leagues.length === 0) {
+              return {
+                name: `${gameName}#${tagLine}`,
+                tier: "UNRANKED",
+                rank: "",
+                lp: 0,
+                score: 0,
+              };
+            }
+
+            // TFT 솔로 랭크만
+            const tftRank = leagues.find((l: any) => l.queueType === "RANKED_TFT");
+
+            if (!tftRank) {
+              return {
+                name: `${gameName}#${tagLine}`,
+                tier: "UNRANKED",
+                rank: "",
+                lp: 0,
+                score: 0,
+              };
+            }
+
+            const score =
+              (tierOrder[tftRank.tier] || 0) * 1000 +
+              (5 - (["I", "II", "III", "IV"].indexOf(tftRank.rank) + 1)) * 100 +
+              tftRank.leaguePoints;
+              console.log('티어확인', tftRank.tier)
+
+            return {
+              name: `${gameName}#${tagLine}`,
+              tier: tftRank.tier,
+              rank: tftRank.rank,
+              lp: tftRank.leaguePoints,
+              score,
+            };
+          })
+        );
+
+        results.sort((a, b) => b.score - a.score);
+        setRanking(results);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchTiers();
+  }, []);
+
+  if (loading) return <p>불러오는 중...</p>;
+
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="p-6">
+      <h1 className="w-full text-5xl font-bold mb-8 text-center">강동구배 TFT 순위</h1>
+      <ol className="space-y-3">
+        {ranking.map((r, idx) => (
+          <li
+            key={idx}
+            className="p-3 border rounded flex justify-between items-center"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+            <div className="flex font-semibold relative h-16 items-center">
+              {idx + 1}위: {r.name}
+            </div>
+            <span className="flex items-center">
+              <Image src={`/${r.tier}.png`} alt='티어아이콘' width={96} height={96} className='absolute right-50'/> 
+              <span>{r.tier} {r.rank} ({r.lp} LP)</span>
+            </span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
